@@ -32,7 +32,7 @@ def upgrade() -> None:
         ),
         sa.Column("telefono", sa.String(length=30), nullable=True),
         sa.Column("fcm_token", sa.String(length=255), nullable=True),
-        sa.Column("activo", sa.Boolean(), server_default=sa.text("1"), nullable=False),
+        sa.Column("activo", sa.Boolean(), server_default=sa.true(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.PrimaryKeyConstraint("id"),
     )
@@ -50,7 +50,7 @@ def upgrade() -> None:
         sa.Column("stock_minimo", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("proveedor", sa.String(length=200), nullable=True),
         sa.Column("foto_url", sa.String(length=500), nullable=True),
-        sa.Column("activo", sa.Boolean(), server_default=sa.text("1"), nullable=False),
+        sa.Column("activo", sa.Boolean(), server_default=sa.true(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.PrimaryKeyConstraint("id"),
     )

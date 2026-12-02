@@ -1,7 +1,7 @@
 ﻿from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Enum, String, func
+from sqlalchemy import Boolean, DateTime, Enum, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -25,7 +25,7 @@ class Usuario(Base):
     )
     telefono: Mapped[str | None] = mapped_column(String(30), nullable=True)
     fcm_token: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")
+    activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     pedidos_cliente: Mapped[list["Pedido"]] = relationship(
