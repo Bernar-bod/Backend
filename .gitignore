@@ -21,3 +21,9 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# SQLite local db
+*.db
+*.db-journal
+*.sqlite3
+uvicorn.*.log
