@@ -14,6 +14,7 @@ from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.models.detalle_pedido import DetallePedido
 from app.models.movimiento_inventario import MovimientoInventario
+from app.models.pago import Pago
 from app.models.pedido import Pedido
 from app.models.producto import Producto
 from app.models.usuario import Usuario
@@ -202,6 +203,73 @@ def seed_pedidos(db: Session) -> int:
     return created
 
 
+def seed_pagos(db: Session) -> int:
+    """Agrega abonos de ejemplo a los pedidos demo que no tengan pagos."""
+    cliente = db.scalar(select(Usuario).where(Usuario.email == "cliente@papercontrol.com"))
+    vendedor = db.scalar(select(Usuario).where(Usuario.email == "vendedor@papercontrol.com"))
+    if cliente is None or vendedor is None:
+        print("No se crearon pagos: faltan el cliente o el vendedor de demostración.")
+        return 0
+
+    pedidos = db.scalars(
+        select(Pedido)
+        .where(Pedido.cliente_id == cliente.id)
+        .order_by(Pedido.created_at)
+    ).all()
+    if not pedidos:
+        print("No se crearon pagos: el cliente no tiene pedidos.")
+        return 0
+
+    pedido_ids = [pedido.id for pedido in pedidos]
+    ya_tiene = db.scalar(
+        select(Pago.id).where(Pago.pedido_id.in_(pedido_ids)).limit(1)
+    )
+    if ya_tiene is not None:
+        print("Los pedidos demo ya tienen pagos.")
+        return 0
+
+    created = 0
+    for pedido in pedidos:
+        if pedido.estado == "entregado":
+            anticipo = (pedido.total * Decimal("0.60")).quantize(Decimal("0.01"))
+            saldo = pedido.total - anticipo
+            db.add(
+                Pago(
+                    pedido_id=pedido.id,
+                    usuario_id=vendedor.id,
+                    monto=anticipo,
+                    metodo="efectivo",
+                    referencia="Abono inicial demo",
+                )
+            )
+            db.add(
+                Pago(
+                    pedido_id=pedido.id,
+                    usuario_id=vendedor.id,
+                    monto=saldo,
+                    metodo="transferencia",
+                    referencia="TRF-DEMO-001",
+                )
+            )
+            created += 2
+            print(f"Pagos: pedido #{pedido.id} pagado por completo (${pedido.total:,.2f})")
+        elif pedido.estado in {"confirmado", "preparado"}:
+            abono = (pedido.total * Decimal("0.50")).quantize(Decimal("0.01"))
+            db.add(
+                Pago(
+                    pedido_id=pedido.id,
+                    usuario_id=vendedor.id,
+                    monto=abono,
+                    metodo="efectivo",
+                    referencia="Abono demo",
+                )
+            )
+            created += 1
+            print(f"Pago: pedido #{pedido.id} abonado ${abono:,.2f}")
+
+    return created
+
+
 def seed_movimientos(db: Session) -> int:
     """Crea el movimiento de stock inicial de los productos que no tengan kardex."""
     admin = db.scalar(select(Usuario).where(Usuario.email == "admin@papercontrol.com"))
@@ -246,12 +314,15 @@ def main() -> None:
         pedidos = seed_pedidos(db)
         db.commit()
 
+        pagos = seed_pagos(db)
+        db.commit()
+
         movimientos = seed_movimientos(db)
         db.commit()
 
     print(
-        f"Resumen: {usuarios} usuarios, {productos} productos, {pedidos} pedidos "
-        f"y {movimientos} movimientos nuevos."
+        f"Resumen: {usuarios} usuarios, {productos} productos, {pedidos} pedidos, "
+        f"{pagos} pagos y {movimientos} movimientos nuevos."
     )
 
 

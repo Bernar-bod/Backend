@@ -20,7 +20,14 @@ class Pago(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), nullable=False, index=True)
     monto: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     metodo: Mapped[str] = mapped_column(
-        Enum("efectivo", "transferencia", name="metodo_pago", native_enum=False, length=20),
+        Enum(
+            "efectivo",
+            "transferencia",
+            "deposito",
+            name="metodo_pago",
+            native_enum=False,
+            length=20,
+        ),
         nullable=False,
         default="efectivo",
         server_default="efectivo",
