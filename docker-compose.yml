@@ -7,8 +7,9 @@
       POSTGRES_DB: papercontrol
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # DB_PORT permite usar 5433 si ya hay un PostgreSQL local en 5432.
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U papercontrol -d papercontrol"]
       interval: 5s
@@ -25,9 +26,19 @@
       JWT_SECRET: dev-secret-change-in-production
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 60
-      CORS_ORIGINS: '["http://localhost:5173","http://localhost:8080"]'
+      CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173","http://localhost:8080","http://127.0.0.1:8080","http://localhost:8081","http://127.0.0.1:8081"]'
+      # "1" crea los datos de demostración en el primer arranque.
+      SEED_DEMO: "1"
+    # Aplica migraciones y, opcionalmente, carga datos demo antes de arrancar.
+    command:
+      - sh
+      - -c
+      - |
+        alembic upgrade head &&
+        if [ "$$SEED_DEMO" = "1" ]; then python -m app.db.seed; fi &&
+        uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:8000"
 
 volumes:
   pgdata:
