@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.models.detalle_pedido import DetallePedido
+from app.models.movimiento_inventario import MovimientoInventario
 from app.models.pedido import Pedido
 from app.models.producto import Producto
 from app.models.usuario import Usuario
@@ -201,6 +202,39 @@ def seed_pedidos(db: Session) -> int:
     return created
 
 
+def seed_movimientos(db: Session) -> int:
+    """Crea el movimiento de stock inicial de los productos que no tengan kardex."""
+    admin = db.scalar(select(Usuario).where(Usuario.email == "admin@papercontrol.com"))
+    if admin is None:
+        print("No se crearon movimientos: falta el administrador de demostración.")
+        return 0
+
+    created = 0
+    for producto in db.scalars(select(Producto)).all():
+        tiene = db.scalar(
+            select(MovimientoInventario.id)
+            .where(MovimientoInventario.producto_id == producto.id)
+            .limit(1)
+        )
+        if tiene is not None or producto.stock <= 0:
+            continue
+
+        db.add(
+            MovimientoInventario(
+                producto_id=producto.id,
+                usuario_id=admin.id,
+                tipo="entrada",
+                cantidad=producto.stock,
+                stock_anterior=0,
+                stock_nuevo=producto.stock,
+                motivo="Stock inicial",
+            )
+        )
+        created += 1
+
+    return created
+
+
 def main() -> None:
     with SessionLocal() as db:
         usuarios = seed_users(db)
@@ -212,8 +246,12 @@ def main() -> None:
         pedidos = seed_pedidos(db)
         db.commit()
 
+        movimientos = seed_movimientos(db)
+        db.commit()
+
     print(
-        f"Resumen: {usuarios} usuarios, {productos} productos y {pedidos} pedidos nuevos."
+        f"Resumen: {usuarios} usuarios, {productos} productos, {pedidos} pedidos "
+        f"y {movimientos} movimientos nuevos."
     )
 
 
