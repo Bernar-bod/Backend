@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -21,6 +21,16 @@ class PedidoCreate(BaseModel):
         gt=0,
         description="Solo administrador/vendedor: cliente para el que se crea el pedido.",
     )
+    fecha_vencimiento: date | None = Field(
+        default=None,
+        description="Solo administrador/vendedor: fecha de pago acordada (RF-20).",
+    )
+
+
+class PedidoVencimientoIn(BaseModel):
+    """Fecha de vencimiento del saldo de un pedido."""
+
+    fecha_vencimiento: date | None = None
 
 
 class PedidoEstadoIn(BaseModel):
@@ -64,6 +74,7 @@ class PedidoResumen(BaseModel):
     total_pagado: Decimal = Decimal("0.00")
     saldo: Decimal = Decimal("0.00")
     created_at: datetime
+    fecha_vencimiento: date | None = None
     items: int
     cliente_id: int
     cliente_nombre: str | None = None

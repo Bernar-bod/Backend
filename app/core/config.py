@@ -13,6 +13,14 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 
+    # Notificaciones push (RF-19/RF-20/RF-21).
+    # Se activan solo cuando existe un proyecto Firebase y su cuenta de servicio.
+    # Sin credenciales, el servicio usa un notificador no-op que no falla.
+    fcm_enabled: bool = False
+    firebase_credentials_file: str | None = None
+    # Cada cuántos minutos se revisan pedidos vencidos. 0 desactiva el bucle.
+    recordatorios_intervalo_minutos: int = 0
+
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

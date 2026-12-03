@@ -22,15 +22,16 @@ Backend/
 │   │   ├── router.py           # APIRouter(prefix="/api/v1")
 │   │   ├── deps.py             # get_current_user y require_roles
 │   │   └── routes/
-│   │       ├── auth.py         # login y /auth/me
+│   │       ├── auth.py         # registro, login y /auth/me
 │   │       ├── health.py
 │   │       ├── inventario.py   # existencias, resumen y alertas
-│   │       ├── pedidos.py      # historial propio y listado del personal
+│   │       ├── pedidos.py      # pedidos, estados, pagos y recordatorios
 │   │       ├── productos.py    # catálogo CRUD, ajustes y kardex
-│   │       └── usuarios.py     # listado solo administrador
+│   │       ├── reportes.py     # ventas, rotación y cuentas por cobrar
+│   │       └── usuarios.py     # cuentas, roles y token push
 │   ├── models/                 # 6 tablas SQLAlchemy
 │   ├── schemas/                # Pydantic schemas
-│   └── services/               # Lógica de negocio (próximas fases)
+│   └── services/               # auth, notificaciones push y recordatorios
 ├── alembic/                    # Migraciones
 ├── tests/
 ├── requirements.txt
@@ -43,7 +44,7 @@ Backend/
 
 - `usuario`: id, nombre, email, password_hash, rol, telefono, fcm_token, activo, created_at
 - `producto`: id, codigo, nombre, descripcion, categoria, precio, stock, stock_minimo, proveedor, foto_url, activo, created_at
-- `pedido`: id, cliente_id, vendedor_id, estado, total, created_at, updated_at
+- `pedido`: id, cliente_id, vendedor_id, estado, total, fecha_vencimiento, recordatorio_enviado_at, created_at, updated_at
 - `detalle_pedido`: id, pedido_id, producto_id, cantidad, precio_unitario, subtotal
 - `pago`: id, pedido_id, usuario_id, monto, metodo, referencia, created_at
 - `movimiento_inventario`: id, producto_id, usuario_id, tipo, cantidad, stock_anterior, stock_nuevo, motivo, created_at
@@ -63,10 +64,11 @@ Verificar:
 - `GET http://127.0.0.1:8000/health` → `{"status":"ok","service":"papercontrol-backend","database":"ok"}`
 - Docs: `http://127.0.0.1:8000/docs`
 
-## Endpoints principales (Día 2)
+## Endpoints principales
 
 | Método | Ruta | Acceso | Propósito |
 | --- | --- | --- | --- |
+| POST | `/api/v1/auth/register` | público | Registro de cliente (RF-01) |
 | POST | `/api/v1/auth/login` | público | Inicia sesión y devuelve token + usuario |
 | GET | `/api/v1/auth/me` | autenticado | Perfil de la sesión actual |
 | GET | `/api/v1/productos` | autenticado | Catálogo con `q` y `categoria` |
@@ -79,7 +81,41 @@ Verificar:
 | GET | `/api/v1/inventario/alertas` | admin/vendedor | Productos en stock mínimo |
 | GET | `/api/v1/pedidos/mios` | autenticado | Historial propio (CA-17) |
 | GET | `/api/v1/pedidos` | admin/vendedor | Todos los pedidos |
-| GET | `/api/v1/usuarios` | administrador | Cuentas registradas |
+| POST | `/api/v1/pedidos` | autenticado | Crea un pedido pendiente (RF-11) |
+| POST | `/api/v1/pedidos/{id}/confirmar` | admin/vendedor | Confirma y descuenta stock |
+| POST | `/api/v1/pedidos/{id}/estado` | admin/vendedor | Cambia el estado del pedido |
+| PATCH | `/api/v1/pedidos/{id}/vencimiento` | admin/vendedor | Fecha de pago acordada (RF-20) |
+| POST | `/api/v1/pedidos/{id}/pagos` | admin/vendedor | Pago total o abono |
+| POST | `/api/v1/pedidos/recordatorios` | administrador | Envía recordatorios vencidos |
+| GET | `/api/v1/reportes/ventas` | administrador | Ventas por día, semana y mes |
+| GET | `/api/v1/reportes/productos` | administrador | Rotación de productos |
+| GET | `/api/v1/reportes/cuentas-por-cobrar` | administrador | Cartera pendiente |
+| GET | `/api/v1/pagos/{pago_id}/comprobante` | admin/vendedor o cliente dueño | Comprobante PDF del pago (RF-17) |
+| GET | `/api/v1/usuarios` | admin/vendedor | Cuentas (el vendedor solo ve clientes) |
+| POST/PATCH | `/api/v1/usuarios…` | administrador | Creación y gestión de roles |
+| PUT/DELETE | `/api/v1/usuarios/me/fcm-token` | autenticado | Alta/baja del token push |
+
+El stock nunca queda negativo: una salida mayor a la existencia se rechaza con
+`400`; todo cambio genera un movimiento de kardex con usuario, fecha y motivo.
+
+## Notificaciones push (RF-19/RF-20/RF-21)
+
+El backend envía notificaciones por Firebase Cloud Messaging cuando se confirma
+o cambia el estado de un pedido, cuando se registra un pago y cuando un producto
+toca su stock mínimo. Si no hay credenciales, usa un notificador no-op que deja
+constancia en el log y nunca rompe la operación.
+
+Variables de entorno para activarlo:
+
+```env
+FCM_ENABLED=true
+FIREBASE_CREDENTIALS_FILE=C:\ruta\segura\firebase-service-account.json
+```
+
+- La cuenta de servicio es secreta: guárdala fuera del repositorio.
+- `POST /pedidos/recordatorios` procesa los saldos vencidos; puede invocarse
+  desde un cron o desde el panel. Cada pedido recibe el recordatorio una sola vez.
+- Sin proyecto Firebase no se pueden verificar los envíos reales.
 
 El stock nunca queda negativo: una salida mayor a la existencia se rechaza con
 `400`; todo cambio genera un movimiento de kardex con usuario, fecha y motivo.
@@ -104,9 +140,14 @@ El stock nunca queda negativo: una salida mayor a la existencia se rechaza con
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Cobertura del Día 2: autenticación, permisos por rol, historial propio,
-catálogo con búsqueda/filtros, alta con validación, baja lógica, ajustes de
-stock, kardex y alertas de stock mínimo (20 pruebas).
+Cobertura actual (51 pruebas): autenticación y registro, permisos por rol,
+gestión de cuentas, catálogo con búsqueda/filtros, alta con validación, baja
+lógica, ajustes de stock, kardex, alertas de stock mínimo, pedidos y
+transiciones, pagos/abonos, comprobante PDF, notificaciones (con notificador de
+prueba), recordatorios de saldo, reportes y cierre de caja.
+
+El comprobante se genera en el servidor con `fpdf2`; la app solo descarga los
+bytes y los comparte, de modo que el diseño sea el mismo en móvil y web.
 
 ## Docker / PostgreSQL (preparado)
 

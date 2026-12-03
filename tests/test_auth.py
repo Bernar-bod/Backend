@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.core.database import SessionLocal
 from app.core.security import hash_password
@@ -8,11 +8,16 @@ from app.models.usuario import Usuario
 
 TEST_EMAIL = "pytest.auth@papercontrol.com"
 TEST_PASSWORD = "Pytest123!"
+REGISTER_EMAIL = "pytest.register@papercontrol.com"
 
 
 def _delete_test_user() -> None:
     with SessionLocal() as db:
-        db.execute(delete(Usuario).where(Usuario.email == TEST_EMAIL))
+        db.execute(
+            delete(Usuario).where(
+                Usuario.email.in_([TEST_EMAIL, REGISTER_EMAIL])
+            )
+        )
         db.commit()
 
 
@@ -69,3 +74,95 @@ def test_me_requires_token() -> None:
     with TestClient(app) as client:
         response = client.get("/api/v1/auth/me")
     assert response.status_code == 401
+
+
+def test_register_creates_client_session() -> None:
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
+                "nombre": "  Cliente   Nuevo  ",
+                "email": "  Pytest.Register@PaperControl.com ",
+                "password": "Registro123!",
+                "telefono": " 0999999999 ",
+            },
+        )
+        assert response.status_code == 201
+        body = response.json()
+        assert body["access_token"]
+        assert body["user"]["email"] == REGISTER_EMAIL
+        assert body["user"]["nombre"] == "Cliente Nuevo"
+        assert body["user"]["rol"] == "cliente"
+
+        me = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {body['access_token']}"},
+        )
+        assert me.status_code == 200
+        assert me.json()["email"] == REGISTER_EMAIL
+
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": REGISTER_EMAIL, "password": "Registro123!"},
+        )
+        assert login.status_code == 200
+
+    with SessionLocal() as db:
+        user = db.scalar(select(Usuario).where(Usuario.email == REGISTER_EMAIL))
+        assert user is not None
+        assert user.telefono == "0999999999"
+
+
+def test_register_duplicate_email_returns_409() -> None:
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
+                "nombre": "Duplicado",
+                "email": TEST_EMAIL,
+                "password": "Registro123!",
+            },
+        )
+    assert response.status_code == 409
+    assert "Ya existe" in response.json()["detail"]
+
+
+def test_register_rejects_short_password() -> None:
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
+                "nombre": "Cliente Corto",
+                "email": REGISTER_EMAIL,
+                "password": "corta",
+            },
+        )
+    assert response.status_code == 422
+
+
+def test_register_ignores_requested_role() -> None:
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
+                "nombre": "Cliente con Rol",
+                "email": REGISTER_EMAIL,
+                "password": "Registro123!",
+                "rol": "administrador",
+            },
+        )
+    assert response.status_code == 201
+    assert response.json()["user"]["rol"] == "cliente"
+
+
+def test_register_rejects_blank_name() -> None:
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
+                "nombre": "   ",
+                "email": REGISTER_EMAIL,
+                "password": "Registro123!",
+            },
+        )
+    assert response.status_code == 422

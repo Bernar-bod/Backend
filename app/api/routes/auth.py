@@ -5,8 +5,8 @@ from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.core.security import create_access_token
 from app.models.usuario import Usuario
-from app.schemas.auth import LoginRequest, TokenResponse, UserOut
-from app.services.auth_service import authenticate
+from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserOut
+from app.services.auth_service import authenticate, register_cliente
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
@@ -19,6 +19,30 @@ def _to_user_out(user: Usuario) -> UserOut:
         email=user.email,
         rol=user.rol,
     )
+
+
+@router.post(
+    "/register",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenResponse:
+    """Registra una cuenta de cliente y devuelve la sesión iniciada (RF-01)."""
+    user = register_cliente(
+        db,
+        nombre=payload.nombre,
+        email=payload.email,
+        password=payload.password,
+        telefono=payload.telefono,
+    )
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ya existe una cuenta con ese correo electrónico.",
+        )
+
+    token = create_access_token(str(user.id), user.rol)
+    return TokenResponse(access_token=token, user=_to_user_out(user))
 
 
 @router.post("/login", response_model=TokenResponse)

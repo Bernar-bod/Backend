@@ -154,12 +154,19 @@ def test_cliente_no_puede_listar_usuarios() -> None:
     assert response.status_code == 403
 
 
-def test_vendedor_no_puede_listar_usuarios() -> None:
+def test_vendedor_solo_ve_clientes_para_crear_pedidos() -> None:
     with TestClient(app) as client:
         headers = _login(client, "vendedor")
         response = client.get("/api/v1/usuarios", headers=headers)
 
-    assert response.status_code == 403
+    assert response.status_code == 200
+    datos = response.json()
+    assert datos
+    assert all(usuario["rol"] == "cliente" for usuario in datos)
+    emails = {usuario["email"] for usuario in datos}
+    assert _email("cliente_a") in emails
+    assert _email("admin") not in emails
+    assert _email("vendedor") not in emails
 
 
 def test_admin_puede_listar_usuarios() -> None:

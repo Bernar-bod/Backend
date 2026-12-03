@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -20,7 +21,10 @@ from app.schemas.pedido import (
     PedidoEstadoIn,
     PedidoOut,
     PedidoResumen,
+    PedidoVencimientoIn,
 )
+from app.services import notificaciones
+from app.services.recordatorios import enviar_recordatorios_vencidos
 
 router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
 
@@ -55,6 +59,7 @@ def _to_resumen(pedido: Pedido, incluir_cliente: bool = False) -> PedidoResumen:
         total_pagado=pagado,
         saldo=saldo,
         created_at=pedido.created_at,
+        fecha_vencimiento=pedido.fecha_vencimiento,
         items=len(pedido.detalles),
         cliente_id=pedido.cliente_id,
         cliente_nombre=pedido.cliente.nombre if incluir_cliente and pedido.cliente else None,
@@ -70,6 +75,7 @@ def _to_out(pedido: Pedido) -> PedidoOut:
         total_pagado=pagado,
         saldo=saldo,
         created_at=pedido.created_at,
+        fecha_vencimiento=pedido.fecha_vencimiento,
         updated_at=pedido.updated_at,
         items=len(pedido.detalles),
         cliente_id=pedido.cliente_id,
@@ -158,6 +164,34 @@ def _reponer_stock(db: Session, pedido: Pedido, usuario: Usuario) -> None:
         )
 
 
+def _notificar_cliente(pedido: Pedido, mensaje: notificaciones.Mensaje) -> None:
+    """Envía una push al cliente del pedido sin afectar la transacción."""
+    cliente = pedido.cliente
+    if cliente is not None:
+        notificaciones.notificar_usuario(cliente, mensaje)
+
+
+def _alertar_stock_minimo(db: Session, productos: list[Producto]) -> None:
+    """Avisa a los administradores cuando un producto toca su stock mínimo (RF-21)."""
+    if not productos:
+        return
+    tokens = [
+        usuario.fcm_token
+        for usuario in db.scalars(
+            select(Usuario).where(
+                Usuario.rol == "administrador",
+                Usuario.activo.is_(True),
+                Usuario.fcm_token.is_not(None),
+            )
+        ).all()
+        if usuario.fcm_token
+    ]
+    if not tokens:
+        return
+    for producto in productos:
+        notificaciones.enviar(tokens, notificaciones.mensaje_stock_minimo(producto))
+
+
 # ---------------------------------------------------------------------------
 # Consultas
 # ---------------------------------------------------------------------------
@@ -215,6 +249,16 @@ def listar_pedidos(
     if con_saldo:
         resumenes = [resumen for resumen in resumenes if resumen.saldo > 0]
     return resumenes
+
+
+@router.post("/recordatorios")
+def ejecutar_recordatorios(
+    _: Usuario = Depends(require_roles("administrador")),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    """Envía los recordatorios de saldos vencidos (RF-20, CA-21)."""
+    enviados = enviar_recordatorios_vencidos(db)
+    return {"recordatorios_enviados": enviados}
 
 
 @router.get("/{pedido_id}", response_model=PedidoOut)
@@ -305,6 +349,9 @@ def crear_pedido(
         vendedor_id=current_user.id if current_user.rol != "cliente" else None,
         estado="pendiente",
         total=Decimal("0.00"),
+        fecha_vencimiento=(
+            payload.fecha_vencimiento if current_user.rol != "cliente" else None
+        ),
     )
     db.add(pedido)
     db.flush()
@@ -380,10 +427,13 @@ def confirmar_pedido(
             detail="Stock insuficiente para confirmar: " + "; ".join(faltantes) + ".",
         )
 
+    alertas_stock: list[Producto] = []
     for detalle in detalles:
         producto = productos[detalle.producto_id]
         anterior = producto.stock
         producto.stock = anterior - detalle.cantidad
+        if anterior > producto.stock_minimo >= producto.stock:
+            alertas_stock.append(producto)
         db.add(
             MovimientoInventario(
                 producto_id=producto.id,
@@ -399,7 +449,13 @@ def confirmar_pedido(
     pedido.estado = "confirmado"
     pedido.vendedor_id = current_user.id
     db.commit()
-    return _to_out(_obtener_pedido(db, pedido.id))
+
+    actualizado = _obtener_pedido(db, pedido.id)
+    _notificar_cliente(
+        actualizado, notificaciones.mensaje_estado_pedido(actualizado, "confirmado")
+    )
+    _alertar_stock_minimo(db, alertas_stock)
+    return _to_out(actualizado)
 
 
 @router.post("/{pedido_id}/estado", response_model=PedidoOut)
@@ -436,6 +492,31 @@ def cambiar_estado(
         _reponer_stock(db, pedido, current_user)
 
     pedido.estado = payload.estado
+    db.commit()
+
+    actualizado = _obtener_pedido(db, pedido.id)
+    _notificar_cliente(
+        actualizado,
+        notificaciones.mensaje_estado_pedido(actualizado, payload.estado),
+    )
+    return _to_out(actualizado)
+
+
+@router.patch("/{pedido_id}/vencimiento", response_model=PedidoOut)
+def actualizar_vencimiento(
+    pedido_id: int,
+    payload: PedidoVencimientoIn,
+    _: Usuario = Depends(require_roles("administrador", "vendedor")),
+    db: Session = Depends(get_db),
+) -> PedidoOut:
+    """Define o quita la fecha de pago acordada (RF-20)."""
+    pedido = _obtener_pedido(db, pedido_id)
+    pedido.fecha_vencimiento = payload.fecha_vencimiento
+    if (
+        payload.fecha_vencimiento is None
+        or payload.fecha_vencimiento > date.today()
+    ):
+        pedido.recordatorio_enviado_at = None
     db.commit()
     return _to_out(_obtener_pedido(db, pedido.id))
 
@@ -494,4 +575,15 @@ def registrar_pago(
         )
     )
     db.commit()
-    return _to_out(_obtener_pedido(db, pedido.id))
+
+    actualizado = _obtener_pedido(db, pedido.id)
+    nuevo_saldo = saldo - payload.monto
+    if nuevo_saldo < 0:
+        nuevo_saldo = Decimal("0.00")
+    _notificar_cliente(
+        actualizado,
+        notificaciones.mensaje_pago_registrado(
+            actualizado, payload.monto, nuevo_saldo
+        ),
+    )
+    return _to_out(actualizado)
