@@ -101,6 +101,34 @@ def listar_categorias(
     return list(categorias)
 
 
+@router.get("/codigo/{codigo}", response_model=ProductoOut)
+def obtener_producto_por_codigo(
+    codigo: str,
+    _: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProductoOut:
+    """Busca un producto activo por su código de barras (RF-08 / CA-05)."""
+    limpio = codigo.strip()
+    if not limpio:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El código de barras está vacío.",
+        )
+
+    producto = db.scalar(
+        select(Producto).where(
+            func.lower(Producto.codigo) == limpio.lower(),
+            Producto.activo.is_(True),
+        )
+    )
+    if producto is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No hay un producto registrado con ese código.",
+        )
+    return _to_producto_out(producto)
+
+
 @router.get("/{producto_id}", response_model=ProductoOut)
 def obtener_producto(
     producto_id: int,

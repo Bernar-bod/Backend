@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eliminar mi cuenta · {{negocio_nombre}}</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.65;
+      color: #241b33;
+      background: #f6f3fb;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 40px 22px 64px;
+    }
+    header { border-bottom: 3px solid #8042eb; padding-bottom: 18px; margin-bottom: 28px; }
+    h1 { margin: 0 0 6px; font-size: 1.9rem; color: #4b1d94; }
+    h2 { margin-top: 32px; font-size: 1.2rem; color: #4b1d94; }
+    p, li { font-size: 1rem; }
+    ol, ul { padding-left: 22px; }
+    .updated { color: #5d5470; font-size: .92rem; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e3dcf2;
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin: 20px 0;
+    }
+    .warning {
+      background: #fdf3e7;
+      border: 1px solid #f0cf9a;
+      border-radius: 14px;
+      padding: 16px 20px;
+      margin: 22px 0;
+    }
+    .button {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 11px 20px;
+      border-radius: 10px;
+      background: #8042eb;
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    a { color: #6d2fd4; }
+    footer { margin-top: 44px; font-size: .88rem; color: #5d5470; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Eliminar mi cuenta</h1>
+    <p class="updated">{{negocio_nombre}} · Última actualización: diciembre de 2026</p>
+  </header>
+
+  <p>
+    Puedes solicitar la eliminación de tu cuenta de PaperControl y de los datos
+    personales asociados. Este proceso es gratuito, permanente y no se puede
+    deshacer.
+  </p>
+
+  <h2>Opción 1: desde la aplicación</h2>
+  <ol>
+    <li>Abre PaperControl e inicia sesión con tu cuenta.</li>
+    <li>Entra a la pestaña <strong>Perfil</strong>.</li>
+    <li>Pulsa <strong>Eliminar mi cuenta</strong>.</li>
+    <li>Confirma con tu contraseña actual.</li>
+  </ol>
+  <p>La eliminación se aplica de inmediato.</p>
+
+  <h2>Opción 2: por correo electrónico</h2>
+  <p>
+    Si no puedes acceder a la aplicación, envía un mensaje desde el correo
+    registrado a
+    <a href="mailto:{{privacidad_email}}?subject=Eliminaci%C3%B3n%20de%20cuenta%20PaperControl">
+      {{privacidad_email}}</a>
+    con el asunto <strong>“Eliminación de cuenta PaperControl”</strong>. Para
+    proteger tu cuenta podemos pedirte que confirmes tu identidad. Atenderemos la
+    solicitud en un plazo máximo de 15 días hábiles.
+  </p>
+  <p><a class="button" href="mailto:{{privacidad_email}}?subject=Eliminaci%C3%B3n%20de%20cuenta%20PaperControl">Solicitar eliminación por correo</a></p>
+
+  <h2>Qué ocurre con tus datos</h2>
+  <ul>
+    <li>Tu cuenta se desactiva y ya no podrás iniciar sesión.</li>
+    <li>Se eliminan tu nombre, correo electrónico, teléfono, contraseña y token de notificaciones.</li>
+    <li>Los pedidos que estaban pendientes se cancelan.</li>
+    <li>Los pedidos y pagos completados se conservan de forma anonimizada porque son registros contables y tributarios exigidos por la ley; ya no permiten identificarte.</li>
+  </ul>
+
+  <div class="warning">
+    <strong>Importante:</strong> si tienes saldos pendientes, pagos en revisión o
+    pedidos en curso, resuélvelos antes de eliminar la cuenta. La eliminación no
+    cancela deudas ya generadas ni borra comprobantes que debas conservar.
+  </div>
+
+  <h2>Más información</h2>
+  <p>
+    Consulta nuestra <a href="/privacidad">Política de Privacidad</a> o escríbenos
+    a <a href="mailto:{{privacidad_email}}">{{privacidad_email}}</a>.
+  </p>
+
+  <footer>
+    {{negocio_nombre}} · PaperControl Móvil
+  </footer>
+</main>
+</body>
+</html>

@@ -1,8 +1,11 @@
-from sqlalchemy import select
+import secrets
+
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password, verify_password
+from app.models.pedido import Pedido
 from app.models.usuario import Usuario
 
 
@@ -48,3 +51,25 @@ def authenticate(db: Session, email: str, password: str) -> Usuario | None:
     if not verify_password(password, user.password_hash):
         return None
     return user
+
+
+def delete_account(db: Session, user: Usuario) -> None:
+    """Elimina la cuenta anonimizando sus datos personales.
+
+    Los pedidos y pagos se conservan porque son registros contables, pero
+    quedan asociados a una cuenta sin datos que identifiquen a la persona.
+    """
+    db.execute(
+        update(Pedido)
+        .where(Pedido.cliente_id == user.id, Pedido.estado == "pendiente")
+        .values(estado="cancelado")
+    )
+
+    user.nombre = "Cuenta eliminada"
+    user.email = f"eliminado+{user.id}@papercontrol.invalid"
+    user.telefono = None
+    user.fcm_token = None
+    # La contraseña se reemplaza por un valor aleatorio que nadie conoce.
+    user.password_hash = hash_password(secrets.token_urlsafe(32))
+    user.activo = False
+    db.commit()

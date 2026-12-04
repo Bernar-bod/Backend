@@ -71,8 +71,12 @@ Verificar:
 | POST | `/api/v1/auth/register` | público | Registro de cliente (RF-01) |
 | POST | `/api/v1/auth/login` | público | Inicia sesión y devuelve token + usuario |
 | GET | `/api/v1/auth/me` | autenticado | Perfil de la sesión actual |
+| POST | `/api/v1/auth/me/eliminar` | autenticado | Elimina la propia cuenta (anonimiza sus datos) |
+| GET | `/privacidad` | público | Política de privacidad publicada |
+| GET | `/eliminar-cuenta` | público | Instrucciones de eliminación de cuenta |
 | GET | `/api/v1/productos` | autenticado | Catálogo con `q` y `categoria` |
 | GET | `/api/v1/productos/{id}` | autenticado | Ficha del producto |
+| GET | `/api/v1/productos/codigo/{codigo}` | autenticado | Busca un producto activo por código de barras (RF-08) |
 | POST/PUT/DELETE | `/api/v1/productos…` | administrador | Alta, edición y baja lógica |
 | POST | `/api/v1/productos/{id}/ajustes` | admin/vendedor | Entrada, salida o ajuste de stock |
 | GET | `/api/v1/productos/{id}/movimientos` | admin/vendedor | Kardex del producto |
@@ -97,6 +101,29 @@ Verificar:
 
 El stock nunca queda negativo: una salida mayor a la existencia se rechaza con
 `400`; todo cambio genera un movimiento de kardex con usuario, fecha y motivo.
+
+## Privacidad y eliminación de cuenta (Google Play)
+
+El backend publica dos páginas HTML públicas para la ficha de la tienda:
+
+- `GET /privacidad`: política de privacidad con el responsable del tratamiento.
+- `GET /eliminar-cuenta`: pasos para eliminar la cuenta desde la app o por correo.
+
+Los datos del responsable se configuran por variables de entorno:
+
+```env
+NEGOCIO_NOMBRE=PaperControl
+NEGOCIO_NIT=
+PRIVACIDAD_EMAIL=privacidad@papercontrol.com
+PRIVACIDAD_TELEFONO=
+PRIVACIDAD_DIRECCION=
+```
+
+La eliminación desde la app usa `POST /api/v1/auth/me/eliminar` con la
+contraseña actual. La cuenta se desactiva, se anonimizan nombre, correo,
+teléfono y token push, se cancelan los pedidos pendientes y se conservan los
+pedidos/pagos completados como registros contables sin datos personales. No se
+permite eliminar la única cuenta de administrador activa.
 
 ## Notificaciones push (RF-19/RF-20/RF-21)
 

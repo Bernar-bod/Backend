@@ -47,6 +47,12 @@ class RegisterRequest(BaseModel):
         return telefono or None
 
 
+class DeleteAccountRequest(BaseModel):
+    """Confirmación con contraseña para eliminar la propia cuenta."""
+
+    password: str = Field(min_length=1, max_length=128)
+
+
 class FcmTokenIn(BaseModel):
     """Token de Firebase Cloud Messaging del dispositivo."""
 

@@ -21,6 +21,15 @@ class Settings(BaseSettings):
     # Cada cuántos minutos se revisan pedidos vencidos. 0 desactiva el bucle.
     recordatorios_intervalo_minutos: int = 0
 
+    # Datos del responsable del tratamiento que se publican en la política de
+    # privacidad y en la página de eliminación de cuenta (requisito de Google
+    # Play). En producción se sobrescriben por variables de entorno.
+    negocio_nombre: str = "PaperControl"
+    negocio_nit: str = ""
+    privacidad_email: str = "privacidad@papercontrol.com"
+    privacidad_telefono: str = ""
+    privacidad_direccion: str = ""
+
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

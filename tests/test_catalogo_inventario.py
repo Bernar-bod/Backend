@@ -314,3 +314,22 @@ def test_baja_logica_oculta_del_catalogo_solo_al_cliente() -> None:
         ).json()
         assert [p["codigo"] for p in inactivos] == [CODIGO_A]
         assert inactivos[0]["activo"] is False
+
+
+def test_buscar_producto_por_codigo_de_barras() -> None:
+    with TestClient(app) as client:
+        headers = _login(client, "cliente")
+        admin_headers = _login(client, "admin")
+        creado = _crear_producto(client, admin_headers, CODIGO_A, stock=7)
+
+        encontrado = client.get(
+            f"/api/v1/productos/codigo/{CODIGO_A.lower()}", headers=headers
+        )
+        assert encontrado.status_code == 200, encontrado.text
+        assert encontrado.json()["id"] == creado["id"]
+        assert encontrado.json()["stock"] == 7
+
+        inexistente = client.get(
+            "/api/v1/productos/codigo/NO-EXISTE-999", headers=headers
+        )
+        assert inexistente.status_code == 404
