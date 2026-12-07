@@ -25,6 +25,10 @@ class Usuario(Base):
     )
     telefono: Mapped[str | None] = mapped_column(String(30), nullable=True)
     fcm_token: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reset_token_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reset_token_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 

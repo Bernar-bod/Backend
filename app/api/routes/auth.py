@@ -8,12 +8,18 @@ from app.core.security import create_access_token, verify_password
 from app.models.usuario import Usuario
 from app.schemas.auth import (
     DeleteAccountRequest,
+    ForgotPasswordRequest,
     LoginRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     TokenResponse,
     UserOut,
 )
 from app.services.auth_service import authenticate, delete_account, register_cliente
+from app.services.password_reset_service import (
+    restablecer_contrasena,
+    solicitar_recuperacion,
+)
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
@@ -65,6 +71,36 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
 
     token = create_access_token(str(user.id), user.rol)
     return TokenResponse(access_token=token, user=_to_user_out(user))
+
+
+@router.post("/forgot-password", status_code=status.HTTP_200_OK)
+def forgot_password(
+    payload: ForgotPasswordRequest, db: Session = Depends(get_db)
+) -> dict[str, str]:
+    """Envía un código de recuperación si el correo existe (sin revelar existencia)."""
+    solicitar_recuperacion(db, payload.email)
+    return {
+        "message": "Si el correo está registrado, enviaremos un código de recuperación."
+    }
+
+
+@router.post("/reset-password", status_code=status.HTTP_200_OK)
+def reset_password(
+    payload: ResetPasswordRequest, db: Session = Depends(get_db)
+) -> dict[str, str]:
+    """Restablece la contraseña con un código válido."""
+    ok = restablecer_contrasena(
+        db,
+        email=payload.email,
+        codigo=payload.codigo,
+        nueva_contrasena=payload.nueva_contrasena,
+    )
+    if not ok:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El código es inválido, expiró o el correo no es válido.",
+        )
+    return {"message": "Contraseña actualizada. Ya puedes iniciar sesión."}
 
 
 @router.get("/me", response_model=UserOut)

@@ -15,6 +15,34 @@ class LoginRequest(BaseModel):
         return value.strip().lower()
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    codigo: str = Field(min_length=6, max_length=6)
+    nueva_contrasena: str = Field(min_length=8, max_length=72)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+    @field_validator("codigo")
+    @classmethod
+    def normalize_codigo(cls, value: str) -> str:
+        codigo = value.strip()
+        if not codigo.isdigit() or len(codigo) != 6:
+            raise ValueError("El código debe tener 6 dígitos.")
+        return codigo
+
+
 class RegisterRequest(BaseModel):
     nombre: str = Field(min_length=2, max_length=120)
     email: str = Field(min_length=3, max_length=255)

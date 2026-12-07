@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     # Cada cuántos minutos se revisan pedidos vencidos. 0 desactiva el bucle.
     recordatorios_intervalo_minutos: int = 0
 
+    # Correo SMTP para recuperación de contraseña.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    smtp_use_tls: bool = True
+
     # Datos del responsable del tratamiento que se publican en la política de
     # privacidad y en la página de eliminación de cuenta (requisito de Google
     # Play). En producción se sobrescriben por variables de entorno.
