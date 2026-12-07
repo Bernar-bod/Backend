@@ -27,3 +27,6 @@ Thumbs.db
 *.db-journal
 *.sqlite3
 uvicorn.*.log
+
+# Fotos subidas por los usuarios (RF-05)
+app/static/uploads/

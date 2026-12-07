@@ -1,10 +1,16 @@
-﻿from fastapi import FastAPI
+﻿from pathlib import Path
+
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import router as api_router
 from app.api.routes.health import router as health_router
 from app.api.routes.legal import router as legal_router
 from app.core.config import settings
+
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
+_STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(
     title="PaperControl Móvil API",
@@ -19,6 +25,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Fotos de productos y páginas legales
+app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 
 # Public health endpoint at root
 app.include_router(health_router)

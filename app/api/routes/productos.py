@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -16,6 +19,17 @@ from app.schemas.producto import (
 )
 
 router = APIRouter(prefix="/productos", tags=["Catálogo"])
+
+# RF-05: las fotos tomadas con la cámara se guardan en el servidor.
+_FOTOS_DIR = Path(__file__).resolve().parents[2] / "static" / "uploads" / "productos"
+_FOTO_PREFIJO = "/static/uploads/productos/"
+_FOTO_TIPOS = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+_FOTO_MAX_BYTES = 5 * 1024 * 1024
 
 
 def _to_producto_out(producto: Producto) -> ProductoOut:
@@ -44,6 +58,18 @@ def _buscar_producto(db: Session, producto_id: int) -> Producto:
             detail="El producto no existe.",
         )
     return producto
+
+
+def _borrar_foto_anterior(foto_url: str | None) -> None:
+    """Elimina del disco la foto subida anterior, sin tocar URLs externas."""
+    if not foto_url or not foto_url.startswith(_FOTO_PREFIJO):
+        return
+    ruta = _FOTOS_DIR / foto_url.removeprefix(_FOTO_PREFIJO)
+    try:
+        ruta.unlink(missing_ok=True)
+    except OSError:
+        # Si el archivo está bloqueado no se interrumpe la actualización.
+        pass
 
 
 def _codigo_disponible(db: Session, codigo: str, excluir_id: int | None = None) -> bool:
@@ -203,6 +229,54 @@ def actualizar_producto(
 
     db.commit()
     db.refresh(producto)
+    return _to_producto_out(producto)
+
+
+@router.post("/{producto_id}/foto", response_model=ProductoOut)
+def subir_foto_producto(
+    producto_id: int,
+    archivo: UploadFile = File(..., description="Foto JPG, PNG o WebP de hasta 5 MB."),
+    _: Usuario = Depends(require_roles("administrador")),
+    db: Session = Depends(get_db),
+) -> ProductoOut:
+    """Sube la foto del producto tomada con la cámara (RF-05 / CA-18)."""
+    producto = _buscar_producto(db, producto_id)
+
+    tipo = (archivo.content_type or "").split(";")[0].strip().lower()
+    extension = _FOTO_TIPOS.get(tipo)
+    if extension is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La foto debe ser una imagen JPG, PNG o WebP.",
+        )
+
+    contenido = archivo.file.read(_FOTO_MAX_BYTES + 1)
+    if not contenido:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La foto está vacía.",
+        )
+    if len(contenido) > _FOTO_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="La foto supera el límite de 5 MB.",
+        )
+
+    _FOTOS_DIR.mkdir(parents=True, exist_ok=True)
+    nombre = f"{producto.id}-{uuid4().hex}{extension}"
+    ruta = _FOTOS_DIR / nombre
+    ruta.write_bytes(contenido)
+
+    anterior = producto.foto_url
+    producto.foto_url = f"{_FOTO_PREFIJO}{nombre}"
+    try:
+        db.commit()
+    except Exception:
+        ruta.unlink(missing_ok=True)
+        db.rollback()
+        raise
+    db.refresh(producto)
+    _borrar_foto_anterior(anterior)
     return _to_producto_out(producto)
 
 
